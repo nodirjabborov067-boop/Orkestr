@@ -6,7 +6,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Python 3.8 is unavailable on the newer ubuntu-latest image.
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
