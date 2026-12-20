@@ -1,0 +1,24 @@
+name: Xato haqida xabar
+description: Muammoni qayta tekshirishga yordam beradigan ma'lumot yuboring
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Muammo
+      description: Nima bo'ldi va nima bo'lishi kerak edi?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Takrorlash qadamlari
+      placeholder: Kalit, token yoki maxfiy ma'lumotni kiritmang.
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python versiyasi
+    validations:
+      required: true

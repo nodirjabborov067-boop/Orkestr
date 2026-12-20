@@ -1,0 +1,14 @@
+keys.env
+*.env
+.env
+hisobot.md
+tasks.txt
+__pycache__/
+*.pyc
+.orkestr/
+dist/
+build/
+*.egg-info/
+.venv/
+venv/
+.DS_Store

@@ -1,0 +1,16 @@
+name: Yangi imkoniyat taklifi
+description: Orkestr uchun foydali taklif yuboring
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qaysi muammoni hal qiladi?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Taklif qilayotgan yechim
+    validations:
+      required: true
