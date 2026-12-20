@@ -1,24 +1,24 @@
-name: Xato haqida xabar
-description: Muammoni qayta tekshirishga yordam beradigan ma'lumot yuboring
+name: Bug report
+description: Report a problem so it can be reproduced and investigated
 labels: [bug]
 body:
   - type: textarea
     id: summary
     attributes:
-      label: Muammo
-      description: Nima bo'ldi va nima bo'lishi kerak edi?
+      label: What happened?
+      description: Describe what happened and what you expected instead.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Takrorlash qadamlari
-      placeholder: Kalit, token yoki maxfiy ma'lumotni kiritmang.
+      label: Steps to reproduce
+      placeholder: Do not include API keys, tokens, or other sensitive information.
     validations:
       required: true
   - type: input
     id: python
     attributes:
-      label: Python versiyasi
+      label: Python version
     validations:
       required: true

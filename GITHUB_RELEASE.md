@@ -1,18 +1,17 @@
-# GitHub'ga joylash va e'lon qilish
+# GitHub release guide
 
-## Repository tavsifi
+## Repository description
 
-**Short description:** Multi-provider AI orchestration CLI in Python. Route tasks, fall back on errors, review outputs, and track token usage.
+**Description:** Multi-provider AI orchestration CLI in Python. Route tasks, fall back on errors, review outputs, and track token usage.
 
-**About topics:** `python`, `cli`, `llm`, `ai`, `multi-provider`, `openai-compatible`, `gemini`, `ollama`, `automation`
+**Topics:** `python`, `cli`, `llm`, `ai`, `multi-provider`, `openai-compatible`, `gemini`, `ollama`, `automation`
 
-## Birinchi marta GitHub'ga yuborish
+## First push
 
-`GITHUB_USERNAME` va `REPO_NAME` o'rniga o'zingiznikini yozing. Kalitlar, `.env`, `keys.env`,
-`hisobot.md` va shaxsiy vazifalarni commit qilmang.
+Replace `GITHUB_USERNAME` and `REPO_NAME` with your values. Never commit API keys, `.env`, `keys.env`, personal task files, or generated reports.
 
 ```bash
-cd "/Users/macbookair/Documents/Codex/2026-12-20/sen-mening-tajribali-dasturchi-hamkorimsan-menga/orkestr"
+cd "/path/to/orkestr"
 ```
 
 ```bash
@@ -22,44 +21,34 @@ git add .
 git status --short
 ```
 
-`git status` ro'yxatida maxfiy fayl yo'qligini tekshirib, commit qiling:
+Review the status output for secrets before committing:
 
 ```bash
-git commit -m "Prepare orkestr 0.2.1 for public review"
+git commit -m "Prepare orkestr for public review"
 ```
 
-GitHub'da bo'sh repository yarating (README va license'ni avtomatik qo'shmang), so'ng:
+Create an empty repository on GitHub, then connect and push:
 
 ```bash
 git remote add origin https://github.com/GITHUB_USERNAME/REPO_NAME.git
 git push -u origin main
 ```
 
-## GitHub sahifasida
+## Before announcing a release
 
-1. Repository description va topics'ni yuqoridagi matn bilan to'ldiring.
-2. Settings → Features bo'limida Issues va Discussions'ni yoqing.
-3. Actions sahifasida test workflow natijasini tekshiring.
-4. Kalit tasodifan yuborilsa, provayder kabinetida darhol bekor qiling.
-5. Tarqatishdan avval mos litsenziya tanlab `LICENSE` qo'shing. Tanlamaguningizcha MIT deb e'lon qilmang.
+- Run tests on Python 3.8 and a current Python version.
+- Confirm local HTTP adapter tests pass in CI.
+- Check provider model IDs and terms against current official documentation.
+- Make sure no credentials, personal prompts, or generated reports are in Git history.
+- Choose a license and add its `LICENSE` file before describing the project as open source.
+- Ensure README claims match tested behavior.
 
-## Chiqarishdan oldingi tekshiruv
-
-- [ ] O'rnatish yangi macOS/Linux muhitida sinaldi.
-- [ ] Testlar Python 3.8 va zamonaviy Python'da o'tdi.
-- [ ] Mahalliy HTTP adapter testlari CI'da o'tdi.
-- [ ] Provayder/model nomlari rasmiy hujjatdan tekshirildi.
-- [ ] Git tarixiga token, kalit, hisobot yoki maxfiy fayl kirmadi.
-- [ ] README'dagi imkoniyatlar kod bilan mos.
-
-## E'lon matni namunasi
+## Announcement draft
 
 ```text
-orkestr — Python standart kutubxonasida yozilgan ko'p provayderli AI terminal vositasi.
+orkestr is a Python command-line tool for working with multiple AI providers from one interface.
 
-Vazifalarni model darajalariga yo'naltiradi, provayder xatosida zaxira zanjiridan foydalanadi,
-parallel vazifalarni bajaradi va ixtiyoriy natija tekshiruvini qo'llab-quvvatlaydi. API kalitlari
-foydalanuvchi qurilmasida saqlanadi; narxlarni foydalanuvchi o'zi belgilaydi.
+It supports task routing, provider fallback, parallel task execution, optional result review, and local token usage tracking. It uses the Python standard library at runtime and does not include telemetry.
 
-Loyiha dastlabki ommaviy ko'rik uchun. Xato va takliflarni GitHub Issues orqali yuboring.
+This is an early project. Provider integrations and platform support still need broader testing. Feedback and bug reports are welcome through GitHub Issues.
 ```

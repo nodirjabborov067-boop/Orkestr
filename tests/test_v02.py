@@ -97,7 +97,7 @@ class FileContextTests(Base):
         f.write_text("print('salom')\n", encoding="utf-8")
         text, files = o.expand_file_refs("Tushuntir @%s, rahmat @ali" % f)
         self.assertEqual(files, ["main.py"])
-        self.assertIn("=== FAYL: main.py ===", text)
+        self.assertIn("=== FILE: main.py ===", text)
         self.assertIn("print('salom')", text)
         self.assertIn("@ali", text)  # fayl emas, o'zgarmaydi
         same, none = o.expand_file_refs("yozing: ali@example.com")
@@ -149,7 +149,7 @@ class BudgetTests(Base):
         o.set_run_budget(10)
         rs = o.run_tasks(["~birinchi savol uzunroq matn bilan", "~ikkinchi", "~uchinchi"], reg, cfg, 1, False)
         self.assertEqual([r["status"] for r in rs], ["ok", "skipped", "skipped"])
-        self.assertIn("byudjet", rs[1]["answer"])
+        self.assertIn("budget", rs[1]["answer"])
 
     def test_daily_limit_and_ledger(self):
         o.record_usage("gemini", 100, 50)
@@ -157,7 +157,7 @@ class BudgetTests(Base):
         self.assertEqual(o.today_tokens(), 165)
         cfg = self._cfg()
         cfg["daily_token_limit"] = 165
-        self.assertIn("kunlik", o.over_budget(cfg))
+        self.assertIn("Daily", o.over_budget(cfg))
         cfg["daily_token_limit"] = 1000
         self.assertIsNone(o.over_budget(cfg))
 

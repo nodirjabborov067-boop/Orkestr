@@ -108,9 +108,9 @@ class OrkestrTests(unittest.TestCase):
         reg = o.build_registry(cfg)
         res = o.run_tasks(["salom dunyo"], reg, cfg, 1, True)
         rep = o.build_report(res, {"when": "2026-12-20 22:00"})
-        self.assertIn("# Orkestr hisoboti", rep)
-        self.assertIn("Tekshiruvchiga ko'rsatma", rep)
-        self.assertIn("Avtomatik tekshiruv", rep)
+        self.assertIn("# Orkestr Report", rep)
+        self.assertIn("Reviewer instructions", rep)
+        self.assertIn("Automatic review", rep)
 
     # ---- fayllar va xavfsizlik ----
     def test_read_tasks_modes(self):

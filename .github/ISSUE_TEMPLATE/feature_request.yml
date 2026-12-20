@@ -1,16 +1,16 @@
-name: Yangi imkoniyat taklifi
-description: Orkestr uchun foydali taklif yuboring
+name: Feature request
+description: Suggest an improvement for orkestr
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Qaysi muammoni hal qiladi?
+      label: What problem would this solve?
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Taklif qilayotgan yechim
+      label: Suggested solution
     validations:
       required: true

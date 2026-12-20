@@ -1,189 +1,169 @@
 # orkestr
 
-> Bir terminal. Bir nechta AI provayderi. Aqlli yo'naltirish, zaxira va tekshiruv.
+> One terminal. Multiple AI providers. Route tasks, fall back on errors, and review results.
 
-**orkestr** — Python standart kutubxonasida yozilgan, terminaldan ishlaydigan ko'p provayderli AI vositasi. Oson vazifalarni arzonroq modelga yo'naltiring, xato bo'lsa zaxira provayderdan foydalaning, kerak bo'lsa natijani boshqa modelga tekshirtiring.
+**orkestr** is a lightweight multi-provider AI command-line tool built with the Python standard library. Route simple tasks to a preferred provider, use fallback providers when requests fail, run task lists in parallel, and optionally ask another model to review results.
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white)
-![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)
-![License](https://img.shields.io/badge/license-MIT-blue)
+![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white)
+![No runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-2ea44f)
 
-**Loyiha hali ommaviy chiqarishga tayyorligi mustaqil tekshiruvdan o'tmagan.** GitHub'ga qo'yishdan oldin quyidagi sinovlarni o'zingizda bajaring.
+> Early project: provider integrations and packaging need broader testing before production use. No license has been selected yet.
 
-Oson ishlarni **bepul/arzon AI'lar** bajaradi, qiyin ishlarni **kuchliroq model**, natijani esa
-**tekshiruvchi AI** (yoki siz Claude'ga yuklab) tekshiradi. Hammasi terminaldan. Faqat Python 3.8+,
-qo'shimcha paket o'rnatish shart emas. Versiya: 0.2.1
+## Features
 
-## Imkoniyatlar
+- Providers: Gemini, Groq, OpenRouter, DeepSeek, OpenAI, Anthropic, Ollama, and custom OpenAI-compatible servers.
+- Task routing across `easy`, `hard`, and `review` provider tiers.
+- Provider fallback, cooldown after HTTP 429, retries for temporary failures, and parallel task execution.
+- Optional independent review with `VERDICT: OK` or `VERDICT: FIX`.
+- Interactive chat, task planning, streaming, response cache, and token usage tracking.
+- API keys from environment variables, macOS Keychain, or a permission-restricted `~/.orkestr/keys.env` file.
+- Optional file context with checks against common secret files and a configurable file size limit.
+- No telemetry and no third-party runtime dependencies.
 
-- Bir nechta AI'ni bitta buyruq ostida birlashtiradi: Gemini, Groq, OpenRouter, DeepSeek, OpenAI,
-  Anthropic (Claude), Ollama (lokal), hamda istalgan OpenAI-mos server.
-- **Yo'naltirish:** vazifa oson bo'lsa arzon/bepul modelga, qiyin bo'lsa kuchliroqqa ketadi.
-- **Zaxira (fallback):** provayder xato bersa yoki limit tugasa, avtomatik keyingisiga o'tadi.
-  Limit (429) bo'lgan provayder 60 soniya dam oladi.
-- **Parallel ishlash:** bir vaqtda bir nechta vazifa.
-- **Tekshiruv:** `--review` bilan har natijani boshqa AI tekshiradi (`VERDICT: OK/FIX`).
-- **Claude'ga topshirish:** `hisobot.md` faylini Claude chatiga yuklasangiz, u faqat tekshiradi
-  va yakuniy variantni beradi. Shunda Claude tokenlari tejaladi.
-- **Kalitlar xavfsiz:** muhit o'zgaruvchisi, macOS Keychain yoki `~/.orkestr/keys.env` (faqat siz
-  o'qiy olasiz); chatlarda ko'rinmaydi, xato xabarlaridan yashiriladi.
-- **Fayl konteksti:** `orkestr ask "xatoni top" --file main.py` yoki vazifada `@main.py`.
-  Maxfiy fayllar (`.env`, `*.pem`, `keys.env` ...) hech qachon yuborilmaydi.
-- **Token va narx hisobi:** `orkestr usage`; `--max-tokens` va kunlik chegara bilan xarajatni cheklash.
-- **Reja:** `orkestr plan "katta maqsad"` kuchli model yordamida `tasks.txt` tuzadi.
-- **Oqim (streaming), qayta urinish, kesh:** javob yozilayotganda ko'rinadi; vaqtinchalik xatoda
-  avtomatik qayta uriniladi; `--cache` bilan bir xil so'rovga pul sarflanmaydi.
+## Requirements
 
-## O'rnatish (macOS va Linux)
+- Python 3.8 or newer
+- macOS or Linux for the included installer; direct Python execution may work elsewhere, but Windows is not currently supported
 
-Terminalda shu papkada:
+## Install
+
+Clone the repository, enter its directory, then run:
 
 ```bash
 bash install.sh
 ```
 
-U `orkestr` buyrug'ini `~/.local/bin` ga qo'yadi va kerak bo'lsa `~/.zshrc` ga PATH qo'shadi
-(keyin yangi terminal oching). O'rnatmasdan ham ishlaydi: `python3 orkestr.py ...`
-
-Python bormi? `python3 --version`. Yo'q bo'lsa, macOS o'zi o'rnatishni taklif qiladi.
-
-## Tez boshlash
+The installer places the command in `~/.local/bin`. Open a new terminal if the installer adds that directory to your PATH. You can also run the script directly without installing:
 
 ```bash
-orkestr init                    # sozlash fayllari + namuna tasks.txt
-orkestr run tasks.txt --demo    # kalitsiz sinov: hammasi ishlayaptimi?
-orkestr keys set gemini         # kalitni kiriting (ekranda ko'rinmaydi)
-orkestr providers               # qaysi AI tayyor?
-orkestr ping                    # haqiqiy so'rov bilan sinash
-orkestr ask "Salom, qalaysan?"  # bitta savol
-orkestr chat                    # suhbat rejimi
-orkestr run tasks.txt --review  # ko'p vazifa + avtomatik tekshiruv -> hisobot.md
-orkestr models gemini           # provayderdagi haqiqiy model nomlari (nom eskirganda)
-orkestr plan "Telegram bot yasash" --n 6   # maqsad -> vazifalar fayli
-orkestr usage                   # token va narx hisobi
+python3 orkestr.py --help
 ```
 
-### pipx bilan o'rnatish (ixtiyoriy)
+Optional pipx installation:
 
 ```bash
-brew install pipx && pipx ensurepath   # bir marta
-pipx install .                         # shu papkada
+pipx install .
 ```
 
-## Vazifalar fayli (`tasks.txt`)
+## Quick start
 
-Har qatorga bitta vazifa. `#` bilan boshlangan qator o'tkazib yuboriladi.
+Initialize local configuration and a sample task file:
 
-| Belgi | Ma'nosi |
+```bash
+orkestr init
+```
+
+Run the sample without API keys:
+
+```bash
+orkestr run tasks.txt --demo
+```
+
+Add a provider key securely. The key is entered at a hidden prompt; never put it in a command or chat:
+
+```bash
+orkestr keys set gemini
+```
+
+Check provider readiness and make a real API request:
+
+```bash
+orkestr providers
+orkestr ping gemini
+orkestr ask "Hello, briefly introduce yourself" --provider gemini
+```
+
+API requests may use paid quota. Check your provider's current pricing and terms before sending requests. A ChatGPT subscription does not automatically include API usage.
+
+## Common commands
+
+| Command | Purpose |
 |---|---|
-| `!matn` | qiyin deb belgilash (kuchli modeldan boshlanadi) |
-| `~matn` | oson deb belgilash (arzon/bepul modeldan boshlanadi) |
-| `gemini: matn` | aynan shu provayderga yuborish |
-| `---` qatori | ko'p qatorli vazifalar uchun bloklarni ajratadi |
+| `orkestr init` | Create local configuration and sample tasks |
+| `orkestr keys set/list/remove NAME` | Manage provider credentials without displaying values |
+| `orkestr providers` | Show configured providers and tier order |
+| `orkestr ping [NAME]` | Send a small real request to check a provider |
+| `orkestr models NAME` | Ask a provider for its available models, where supported |
+| `orkestr ask "QUESTION" --provider NAME` | Ask one question |
+| `orkestr ask "QUESTION" --file path/to/file.py` | Include a permitted text file as context |
+| `orkestr chat` | Start an interactive conversation |
+| `orkestr run tasks.txt --review` | Run tasks and ask another provider to review results |
+| `orkestr plan "Build a small app" --n 6` | Create a task plan |
+| `orkestr usage` | Show recorded token usage and configured cost estimates |
+| `orkestr cache info` | Inspect local response cache |
 
-Belgisiz vazifa avtomatik tasniflanadi: uzun matn (280+ belgi) yoki "tahlil", "debug",
-"arxitektura", "xavfsizlik", "optimizatsiya" kabi so'zlar bo'lsa qiyin hisoblanadi.
+## Task file format
 
-## Buyruqlar
+Put one task per line. Lines beginning with `#` are ignored.
 
-| Buyruq | Vazifasi |
+| Prefix | Meaning |
 |---|---|
-| `init` | `~/.orkestr` va `tasks.txt` yaratadi |
-| `keys set/list/remove <nom>` | kalitlarni boshqarish (`gemini`, `groq`, `openai` ...) |
-| `keys set <nom> --keychain` | kalitni macOS Keychain'ga saqlash (macOS o'zi so'raydi) |
-| `providers` | holat jadvali va har daraja tartibi |
-| `ping [nom]` | haqiqiy so'rov yuborib sinash (xatoda nima qilish kerakligini ham aytadi) |
-| `models <nom> [--filter so'z]` | provayderdagi mavjud modellar ro'yxati |
-| `ask "savol" [--hard] [--provider nom] [--file f]... [--cache] [--no-stream]` | bitta savol (`-` bo'lsa stdin'dan o'qiydi) |
-| `chat [--hard] [--provider nom]` | suhbat: `/hard /easy /use nom /clear /quit`, qatorda `@fayl` |
-| `run fayl [--review] [--jobs N] [--out fayl] [--demo] [--max-tokens N] [--cache] [--smart]` | vazifalarni bajarish va hisobot |
-| `plan "maqsad" [--n 8] [--out fayl] [--force] [--run] [--review]` | maqsadni vazifalarga bo'lish |
-| `runs` | oxirgi 10 ishga tushirish va tokenlar |
-| `usage` | oxirgi 7 kun: provayder bo'yicha token va narx |
-| `cache info/clear` | natija keshi |
+| `!` | Force the hard tier |
+| `~` | Force the easy tier |
+| `provider:` | Force a specific provider, for example `gemini: Explain recursion` |
+| `---` | Separate multiline task blocks |
 
-## Kalitlarni olish va ishlatish
+Unmarked tasks use a simple heuristic. Long prompts and prompts containing terms such as analysis, debugging, architecture, or security are treated as hard tasks.
 
-| Provayder | Havola | Izoh |
-|---|---|---|
-| Gemini | aistudio.google.com/apikey | bepul tarif bor |
-| Groq | console.groq.com/keys | bepul tarif bor |
-| OpenRouter | openrouter.ai/keys | `:free` modellar, kuniga 50 so'rov |
-| DeepSeek | platform.deepseek.com/api_keys | arzon, balans to'ldiriladi |
-| OpenAI | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | API hisobi va ChatGPT obunasi alohida hisoblanadi |
-| Anthropic | platform.claude.com | pullik; Claude obunasi API emas |
-| Ollama | ollama.com | kalit kerak emas, lokal |
+Example:
 
-Bepul tarif limitlari va shartlari o'zgarib turadi. Provayderga yuborgan so'rovingiz uning serveriga
-boradi; provayderning maxfiylik va foydalanish shartlarini tekshiring. API kalitlari va maxfiy
-ma'lumotlarni so'rovga qo'shmang.
+```text
+~Translate “good morning” into Uzbek.
+!Review this function for security issues.
+gemini: Explain how DNS works in three sentences.
+```
 
-## Sozlash
+## Configuration
 
-`~/.orkestr/config.json` da provayder qo'shish, tartibni o'zgartirish mumkin. Masalan, LM Studio:
+Configuration is stored at `~/.orkestr/config.json`. Provider entries use `kind`, optional `base_url`, `key_env`, and `model`. For example, add a local OpenAI-compatible server under `providers`:
 
 ```json
-{
-  "providers": {
-    "lmstudio": {"kind": "openai", "base_url": "http://localhost:1234/v1", "key_env": null, "model": "model-nomi"}
-  },
-  "tiers": {"easy": ["lmstudio", "groq", "gemini"]}
+"lmstudio": {
+  "kind": "openai",
+  "base_url": "http://localhost:1234/v1",
+  "key_env": null,
+  "model": "MODEL_ID"
 }
 ```
 
-Model nomini tez almashtirish: `export ORKESTR_MODEL_GEMINI="boshqa-model"`.
-Model nomlari tez eskiradi: "model topilmadi" (404) chiqsa, `orkestr models gemini` bilan
-haqiqiy nomlarni ko'rib, almashtiring.
+Then add `"lmstudio"` to the desired tier list. Model identifiers and API capabilities vary by provider and change over time; use each provider's current documentation. Do not assume a model is free or available.
 
-Qo'shimcha sozlamalar (`config.json`):
+To set a model override for a configured provider:
+
+```bash
+export ORKESTR_MODEL_GEMINI="MODEL_ID"
+```
+
+Optional `prices` values are user-supplied USD per one million input and output tokens. The tool does not guess prices:
 
 ```json
-{
-  "retries": 2, "retry_delay": 1.0,
-  "daily_token_limit": 200000,
-  "max_file_kb": 200,
-  "prices": {"gemini": [0.10, 0.40]}
+"prices": {
+  "gemini": [INPUT_USD_PER_1M, OUTPUT_USD_PER_1M]
 }
 ```
 
-`prices` = [kirish, chiqish] USD/1 million token. Narxlarni provayder saytidan o'zingiz
-tekshirib yozing (vosita taxmin qilmaydi). Narx yozilmasa, faqat tokenlar hisoblanadi.
+## Security and privacy
 
-## Xavfsizlik
+- Never commit API keys, `.env` files, `keys.env`, personal task files, or generated reports.
+- Keys entered with `orkestr keys set` are hidden while typing. The local key file is restricted to the current user where supported.
+- Prompts and included files are sent to the selected provider. Review that provider's privacy policy and terms first.
+- Common secret files (including `.env`, private key files, and `~/.orkestr`) are blocked from file context. This is a safeguard, not a substitute for reviewing what you send.
+- Cached responses and usage records are stored locally. Avoid caching sensitive prompts.
 
-- Kalitlarni chatga, GitHub'ga yoki skrinshotga tushirmang. `keys.env` ni hech kimga bermang.
-- Provayder tanlagan modelga yuborgan matningiz shu kompaniya serveriga boradi. `--file` va `@fayl`
-  yuborilayotgan fayllar nomini ekranda ko'rsatadi; maxfiy fayl nomlari va `~/.orkestr` bloklanadi.
-- Bu vosita faqat matn yuboradi va qabul qiladi; faqat siz ko'rsatgan fayllarni o'qiydi va buyruq bajarmaydi.
-- Kesh (`~/.orkestr/cache`) javoblarni diskda saqlaydi (faqat siz o'qiy olasiz). Maxfiy
-  ma'lumot bilan ishlasangiz, `--cache` ishlatmang yoki `orkestr cache clear` qiling.
-- Keychain: kalit buyruq satriga yozilmaydi (macOS o'zi so'raydi). macOS'da sinalmagan, qarang HOLAT.
+## Development and tests
 
-## Ma'lum cheklovlar
-
-Haqiqiy provayderlar, haqiqiy SSE oqimlari va macOS Keychain bu ish maydonida tekshirilmagan.
-HTTP testlari mahalliy server ochishga ruxsat berilgan muhitda ishlaydi. Windows qo'llab-quvvatlashi
-va MCP server rejimi hozircha taqdim etilmaydi. Model nomlari hamda provayder shartlari o'zgarishi
-mumkin.
-
-## Testlar
+Run the offline test suite:
 
 ```bash
-python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests -v
 ```
 
-Sinovlar yo'naltirish, zaxira, limit, kalit xavfsizligi, hisobot, fayl konteksti, byudjet, kesh,
-qayta urinish, reja, oqim va modellar ro'yxatini qamrab oladi. Mahalliy HTTP server testlari uchun
-loopback port ochishga ruxsat kerak. Haqiqiy provayderlar bilan sinov `orkestr ping` orqali alohida
-bajariladi va API sarfiga olib kelishi mumkin.
+The tests cover routing, fallback, budgeting, key handling, task parsing, file context, caching, retries, planning, and HTTP adapters using a local fake server. Environments that prohibit loopback server sockets will skip the HTTP server test groups; run them in a normal local or CI environment.
 
-## GitHub'ga joylash
+## Project status
 
-1. GitHub'da yangi, bo'sh repository yarating va manzilini oling.
-2. Loyiha papkasida `git init`, `git add` va `git commit` bajaring.
-3. Repository manzilini `origin` remote qilib qo'shing va `main` branch'ni yuboring.
-4. GitHub'da Issues, Discussions va Actions'ni yoqing; kalitlarni hech qachon repository'ga qo'shmang.
-5. README'dagi da'volar, o'rnatish va testlarni toza muhitda tekshirib, keyin release chiqaring.
+The project is an early release. Real provider calls, actual provider streaming behavior, macOS Keychain interaction, and Windows support have not been fully verified. Review model IDs, provider terms, and pricing before use. Contributions and bug reports are welcome through GitHub Issues.
 
-README'da badge uchun litsenziya ko'rsatilgan bo'lsa ham, loyiha papkasida hozircha litsenziya fayli
-yo'q. Tarqatishdan oldin o'zingiz mos litsenziyani tanlab `LICENSE` qo'shing.
+## License
+
+No license has been selected. Until a `LICENSE` file is added, do not assume the code is available for reuse or redistribution.
