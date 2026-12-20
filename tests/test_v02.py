@@ -1,4 +1,4 @@
-"""v0.2 yangiliklari: fayl konteksti, byudjet/hisob, kesh, reja, qayta urinish, oqim, modellar, Keychain."""
+"""v0.2 features: file context, budgets, cache, planning, retries, streaming, models, Keychain."""
 import io
 import json
 import os
@@ -78,7 +78,7 @@ def fake_cfg(providers, tiers):
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.work = tempfile.TemporaryDirectory()  # ORKESTR_HOME'dan tashqarida (u maxfiy hisoblanadi)
+        self.work = tempfile.TemporaryDirectory()  # outside ORKESTR_HOME (which is treated as sensitive)
         os.environ["ORKESTR_HOME"] = self.tmp.name
         o._SECRETS.clear()
         o.reset_cooldowns()
@@ -99,7 +99,7 @@ class FileContextTests(Base):
         self.assertEqual(files, ["main.py"])
         self.assertIn("=== FILE: main.py ===", text)
         self.assertIn("print('salom')", text)
-        self.assertIn("@ali", text)  # fayl emas, o'zgarmaydi
+        self.assertIn("@ali", text)  # not a file reference; unchanged
         same, none = o.expand_file_refs("yozing: ali@example.com")
         self.assertEqual((same, none), ("yozing: ali@example.com", []))
 
@@ -333,7 +333,7 @@ class KeychainTests(Base):
             run.return_value = mock.Mock(returncode=0)
             self.assertTrue(o.keychain_set("GEMINI_API_KEY"))
             argv = run.call_args[0][0]
-            self.assertEqual(argv[-1], "-w")  # oxirgi -w: macOS o'zi so'raydi
+            self.assertEqual(argv[-1], "-w")  # final -w makes macOS prompt interactively
 
     def test_not_macos_means_no_keychain(self):
         with mock.patch.object(o.sys, "platform", "linux"):

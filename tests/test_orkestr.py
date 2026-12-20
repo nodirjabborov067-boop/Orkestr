@@ -58,7 +58,7 @@ class OrkestrTests(unittest.TestCase):
         self.assertEqual([p.name for p in chain], ["a", "b"])
         os.environ.pop("TEST_KEY_A")
 
-    # ---- zaxira va limit ----
+    # ---- fallback and rate limits ----
     def test_fallback_on_error_and_ratelimit(self):
         cfg = make_cfg(
             {"bad": {"kind": "fake", "behavior": "fail"},
@@ -72,7 +72,7 @@ class OrkestrTests(unittest.TestCase):
         self.assertEqual(p.name, "good")
         self.assertEqual([a[0] for a in attempts], ["bad", "rl"])
         self.assertTrue(o.cooling("rl"))
-        # ikkinchi chaqiruvda rl o'tkazib yuboriladi
+        # rate-limited provider is skipped on the second call
         _, _, attempts2, _ = o.call_chain(chain, "s", [{"role": "user", "content": "x"}], 5, 60)
         self.assertIn(("rl", "limitdan dam olmoqda"), attempts2)
 
@@ -93,7 +93,7 @@ class OrkestrTests(unittest.TestCase):
         r = o.execute_task(1, {"text": "salom", "tier": "easy", "forced": None}, reg, cfg, False)
         self.assertEqual((r["status"], r["provider"]), ("ok", "strong"))
 
-    # ---- to'liq oqim ----
+    # ---- full stream ----
     def test_run_tasks_parallel_and_review(self):
         cfg = make_cfg({"d": {"kind": "fake"}}, {"easy": ["d"], "hard": ["d"], "review": ["d"]})
         reg = o.build_registry(cfg)
@@ -112,7 +112,7 @@ class OrkestrTests(unittest.TestCase):
         self.assertIn("Reviewer instructions", rep)
         self.assertIn("Automatic review", rep)
 
-    # ---- fayllar va xavfsizlik ----
+    # ---- files and security ----
     def test_read_tasks_modes(self):
         p = Path(self.tmp.name) / "t.txt"
         p.write_text("# izoh\nbir\n\niki\n", encoding="utf-8")
@@ -145,7 +145,7 @@ class OrkestrTests(unittest.TestCase):
             Path("tasks.txt").write_text("birinchi\n!ikkinchi\n", encoding="utf-8")
             rc = o.main(["run", "tasks.txt", "--demo", "--review"])
             self.assertEqual(rc, 0)
-            self.assertTrue(Path("hisobot.md").exists())
+            self.assertTrue(Path("report.md").exists())
             self.assertEqual(o.main(["runs"]), 0)
         finally:
             os.chdir(cwd)

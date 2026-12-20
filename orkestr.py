@@ -7,7 +7,7 @@ Idea: route simple tasks to affordable providers, complex tasks to stronger mode
 optionally have another AI review the results. Everything runs from the terminal.
 
 Tezkor boshlash:
-    orkestr init                  # sozlash fayllarini yaratadi
+    orkestr init                  # create configuration files
     orkestr keys set gemini       # securely enter a key
     orkestr providers             # show provider readiness
     orkestr ping                  # hammasini sinab ko'rish
@@ -87,23 +87,23 @@ DEFAULT_CONFIG = {
             "model": "llama3.2",
         },
     },
-    # Har daraja uchun provayderlar tartibi (kaliti borlari ishlatiladi).
+    # Provider priority for each tier (providers with keys are used).
     "tiers": {
         "easy": ["groq", "gemini", "openrouter", "deepseek", "ollama"],
         "hard": ["anthropic", "openai", "gemini", "deepseek", "openrouter"],
         "review": ["anthropic", "openai", "gemini", "deepseek"],
     },
     "jobs": 3,         # bir vaqtda nech tasks
-    "timeout": 120,    # bitta requests uchun soniya
-    "cooldown": 60,    # 429 (limit) dan keyin provayderga dam berish, soniya
-    "retries": 2,      # vaqtinchalik xatoda (5xx, tarmoq) necha marta qayta urinish
-    "retry_delay": 1.0,  # birinchi kutish (soniya); keyingilari 2x, 4x ...
-    "daily_token_limit": 0,  # kuniga jami token chegarasi (0 = cheklanmagan)
-    "max_file_kb": 200,      # @fayl / --file uchun eng katta hajm (KB)
-    "smart_classify": False,  # qisqa vazifani arzon AI bilan oson/qiyinga ajratish
+    "timeout": 120,    # seconds per request
+    "cooldown": 60,    # cooldown after HTTP 429, in seconds
+    "retries": 2,      # retries for temporary errors (5xx, network)
+    "retry_delay": 1.0,  # initial delay (seconds); subsequent delays double
+    "daily_token_limit": 0,  # total daily token limit (0 = unlimited)
+    "max_file_kb": 200,      # maximum @file / --file size (KB)
+    "smart_classify": False,  # classify short tasks with a lower-cost AI
     "cache": False,          # same requestsga javobni diskda saqlash
-    # Narxlar (USD / 1 million token): {"gemini": [input, output]}. Bo'sh = narx hisoblanmaydi.
-    # Narxlarni provayder saytidan o'zingiz tekshirib yozing: ular tez o'zgaradi.
+    # Prices (USD / 1M tokens): {"gemini": [input, output]}. Empty means no cost estimate.
+    # Verify prices on provider websites; they change frequently.
     "prices": {},
 }
 
@@ -119,7 +119,7 @@ WORKER_SYSTEM = (
 )
 REVIEW_SYSTEM = (
     "You are a careful reviewer. You will receive a task and an AI-generated answer. "
-    "Birinchi qatorga faqat 'VERDICT: OK' yoki 'VERDICT: FIX' yoz. "
+    "Write only 'VERDICT: OK' or 'VERDICT: FIX' on the first line. "
     "Then briefly explain factual errors, invented claims, irrelevant content, "
     "and omissions. If FIX, provide a corrected version at the end."
 )
@@ -166,7 +166,7 @@ def say(*parts):
 
 
 # --------------------------------------------------------------------------- #
-# Kalitlar (muhit o'zgaruvchisi yoki ~/.orkestr/keys.env, chmod 600)
+# Keys (environment variable or ~/.orkestr/keys.env, chmod 600)
 # --------------------------------------------------------------------------- #
 
 _SECRETS = set()
@@ -199,7 +199,7 @@ def write_keys_file(data: dict) -> None:
     for k in sorted(data):
         lines.append("%s=%s" % (k, data[k]))
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.chmod(str(p), stat.S_IRUSR | stat.S_IWUSR)  # faqat egasi o'qiy oladi (600)
+    os.chmod(str(p), stat.S_IRUSR | stat.S_IWUSR)  # owner-readable only (600)
 
 
 KEYCHAIN_SERVICE = "orkestr"
@@ -211,7 +211,7 @@ def keychain_ok() -> bool:
 
 
 def keychain_get(env_name):
-    """macOS Keychain'dan o'qish (boshqa tizimlarda None). Natija xotirada saqlanadi."""
+    """Read from macOS Keychain (None on other systems). Cache the result in memory."""
     if not keychain_ok():
         return None
     if env_name in _kc_cache:
@@ -229,7 +229,7 @@ def keychain_get(env_name):
 
 
 def keychain_set(env_name) -> bool:
-    """Kalit buyruq satriga YOZILMAYDI: oxirgi `-w` bo'lsa macOS o'zi terminalda so'raydi."""
+    """The key is never placed in command arguments; macOS prompts in the terminal when `-w` is last."""
     try:
         r = subprocess.run(["security", "add-generic-password", "-s", KEYCHAIN_SERVICE,
                             "-a", env_name, "-U", "-w"])
@@ -250,7 +250,7 @@ def keychain_remove(env_name) -> bool:
 
 
 def get_key(env_name):
-    """Tartib: muhit o'zgaruvchisi, macOS Keychain, keys.env fayli."""
+    """Priority: environment variable, macOS Keychain, keys.env file."""
     if not env_name:
         return None
     v = os.environ.get(env_name) or keychain_get(env_name) or read_keys_file().get(env_name)
@@ -270,7 +270,7 @@ def load_config() -> dict:
         try:
             user = json.loads(p.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError) as e:
-            sys.exit("config.json o'qilmadi yoki buzilgan (%s): %s" % (p, redact(str(e))))
+            sys.exit("Could not read config.json or the file is invalid (%s): %s" % (p, redact(str(e))))
         if not isinstance(user, dict):
             sys.exit("config.json must contain a top-level JSON object")
         if not isinstance(user.get("providers", {}), dict) or not isinstance(user.get("tiers", {}), dict):
@@ -303,7 +303,7 @@ class ProviderError(Exception):
     def __init__(self, msg, status=None, transient=False):
         super().__init__(msg)
         self.status = status
-        self.transient = transient  # qayta urinsa bo'ladigan xato (tarmoq uzilishi)
+        self.transient = transient  # retryable error (network interruption)
 
 
 class ContextError(Exception):
@@ -335,7 +335,7 @@ def _map_exc(e, timeout):
 
 
 def explain_error(e) -> str:
-    """Xato kodiga qarab nima qilish kerakligini aytadi (ping natijasini tahlil qilishga yordam)."""
+    """Suggests next steps based on an error code (useful when checking ping results)."""
     st = getattr(e, "status", None)
     if st in (401, 403):
         return "Invalid key or insufficient permission. Re-enter it with `orkestr keys set NAME`."
@@ -378,7 +378,7 @@ def http_get_json(url, headers, timeout):
 
 
 def http_post_sse(url, headers, body, timeout):
-    """Server-Sent Events: har `data:` qatorini JSON sifatida beradi (generator)."""
+    """Server-Sent Events: yields each `data:` line as JSON."""
     data = json.dumps(body).encode("utf-8")
     hdrs = {"Content-Type": "application/json", "User-Agent": "orkestr/" + VERSION,
             "Accept": "text/event-stream"}
@@ -408,7 +408,7 @@ class Provider:
         self.kind = cfg.get("kind", "openai")
         override = os.environ.get("ORKESTR_MODEL_" + re.sub(r"\W", "_", name.upper()))
         self.model = override or cfg.get("model", "")
-        self.calls = 0  # faqat sinov uchun (fake)
+        self.calls = 0  # used only in tests (fake)
 
     def key(self):
         return get_key(self.cfg.get("key_env"))
@@ -422,7 +422,7 @@ class Provider:
         return self.reachable()
 
     def reachable(self):
-        """Kalitsiz (lokal) provayder uchun: server haqiqatan ishlayaptimi?"""
+        """For keyless local providers: is the server running?"""
         if self.kind == "fake":
             return True
         base = self.cfg.get("base_url", "")
@@ -504,7 +504,7 @@ class Provider:
         u = res.get("usage") or {}
         return Reply(text, u.get("input_tokens", 0), u.get("output_tokens", 0))
 
-    # -- Sinov uchun soxta provayder (kalitsiz) --
+    # -- Fake provider for offline tests (no key) --
     def _fake(self, system, messages):
         self.calls += 1
         behavior = self.cfg.get("behavior", "echo")
@@ -605,7 +605,7 @@ class Provider:
         self._finish_stream(out)
 
     def _fake_stream(self, system, messages, out):
-        r = self._fake(system, messages)  # xato bo'lsa shu yerda ko'tariladi
+        r = self._fake(system, messages)  # raises errors here
         out.tin, out.tout = r.tin, r.tout
         third = max(1, len(r.text) // 3)
         for i in range(0, len(r.text), third):
@@ -613,7 +613,7 @@ class Provider:
             out.text += piece
             yield piece
 
-    # -- Mavjud modellar ro'yxati (model nomi eskirganda) --
+    # -- List available models (use when a model ID changes) --
     def list_models(self, timeout=30):
         if self.kind == "openai":
             base = self.cfg.get("base_url", "https://api.openai.com/v1").rstrip("/")
@@ -664,7 +664,7 @@ def reset_cooldowns():
 
 
 # --------------------------------------------------------------------------- #
-# Token hisobi, byudjet, narx
+# Token usage, budgets, and pricing
 # --------------------------------------------------------------------------- #
 
 _budget_lock = threading.Lock()
@@ -712,7 +712,7 @@ def today_tokens() -> int:
 
 
 def price_cost(prices, name, tin, tout):
-    """USD yoki None (narx kiritilmagan bo'lsa)."""
+    """USD or None when no price is configured."""
     pr = (prices or {}).get(name)
     if not pr or len(pr) != 2:
         return None
@@ -732,7 +732,7 @@ def over_budget(cfg):
 
 
 # --------------------------------------------------------------------------- #
-# Fayl konteksti: --file va vazifadagi @fayl
+# File context: --file and @file in tasks
 # --------------------------------------------------------------------------- #
 
 SENSITIVE_NAMES = {".env", "keys.env", "id_rsa", "id_ed25519", "id_ecdsa", "credentials",
@@ -770,8 +770,8 @@ def file_block(path: Path, max_kb=200) -> str:
 
 
 def expand_file_refs(text, max_kb=200, base=None):
-    """Matndagi @yo'l'larni fayl mazmuni bilan to'ldiradi. Fayl topilmasa, matn o'zgarmaydi
-    (masalan, @username). Qaytaradi: (yangi_matn, [fayl nomlari])."""
+    """Expand @paths in text with file contents. If a file is not found, leave the text unchanged
+    (for example, @username). Returns (new_text, [file_names])."""
     found = []
 
     def repl(m):
@@ -800,7 +800,7 @@ def expand_file_refs(text, max_kb=200, base=None):
 
 
 def attach_files(text, paths, max_kb=200):
-    """`--file` bilan berilgan fayllarni matn oxiriga qo'shadi. Qaytaradi: (matn, [(nom, KB)])."""
+    """Append files supplied with `--file` to the prompt. Returns (text, [(name, KB)])."""
     blocks, info = [], []
     for raw in paths:
         pth = Path(raw).expanduser()
@@ -861,21 +861,21 @@ def cache_clear() -> int:
 
 
 # --------------------------------------------------------------------------- #
-# Aqlli tasnif va reja
+# Smart classification and planning
 # --------------------------------------------------------------------------- #
 
 SMART_SYSTEM = (
-    "Vazifa murakkabligini bahola. Faqat bitta so'z yoz: EASY yoki HARD. "
-    "HARD: ko'p bosqichli fikrlash, kod tahlili, arxitektura, xavfsizlik, uzun yozuv. "
-    "EASY: qisqa fakt, oddiy tushuntirish, tarjima, kichik o'zgartirish."
+    "Classify task complexity. Reply with one word only: EASY or HARD. "
+    "HARD: multi-step reasoning, code analysis, architecture, security, or long writing. "
+    "EASY: short facts, simple explanations, translation, or small edits."
 )
 
 PLAN_SYSTEM = (
-    "Sen loyiha rejalovchisisan. Foydalanuvchi maqsadini {n} tadan oshmaydigan, bir-biridan "
-    "mustaqil, aniq vazifalarga bo'l. Har vazifa BITTA qatorda va o'z-o'zidan tushunarli bo'lsin "
-    "(boshqa vazifaga havola qilma). Murakkab vazifa (tahlil, arxitektura, xatoni topish) boshiga "
-    "'!' qo'y, oddiy vazifa boshiga '~' qo'y. Raqam, ro'yxat belgisi, sarlavha va izoh yozma: "
-    "faqat vazifa qatorlari."
+    "You are a project planner. Split the user goal into at most {n} independent, "
+    "specific tasks. Put each task on ONE self-contained line "
+    "(do not refer to other tasks). Prefix complex tasks (analysis, architecture, debugging) with "
+    "'!' and simple tasks with '~'. Do not add numbering, bullets, headings, or commentary: "
+    "output task lines only."
 )
 
 
@@ -895,7 +895,7 @@ def smart_classify(text, registry, cfg):
 
 
 def parse_plan(text, n=8):
-    """Model javobidan vazifa qatorlarini ajratadi (raqam/belgi/kod-qatorlarini tozalab)."""
+    """Extract task lines from a model response (remove numbering, bullets, and code fences)."""
     out = []
     for line in text.splitlines():
         t = line.strip()
@@ -941,7 +941,7 @@ def chain_for(task: dict, registry: dict, cfg: dict) -> list:
 
 
 def _account(p, reply):
-    """Token hisobi: run byudjeti va kunlik daftar (fake provayder daftarga yozilmaydi)."""
+    """Token accounting: run budget and daily ledger (fake provider usage is not recorded)."""
     with _budget_lock:
         _budget["used"] += reply.tin + reply.tout
     if p.kind != "fake":
@@ -976,7 +976,7 @@ def call_chain(chain, system, messages, timeout, cooldown=60, retries=0, retry_d
 
 
 def stream_chain(chain, system, messages, timeout, cooldown, retries, retry_delay, on_text):
-    """call_chain'ning oqimli varianti. Matn chiqa boshlagach, boshqa provayderga o'tilmaydi."""
+    """Streaming version of call_chain. Do not switch providers after output starts."""
     attempts = []
     for p in chain:
         if cooling(p.name):
@@ -997,7 +997,7 @@ def stream_chain(chain, system, messages, timeout, cooldown, retries, retry_dela
             except ProviderError as e:
                 last = e
                 if started:
-                    attempts.append((p.name, "oqim o'rtada uzildi: %s" % str(e)[:120]))
+                    attempts.append((p.name, "stream interrupted:  %s" % str(e)[:120]))
                     raise AllFailed(attempts)
                 if e.status == 429:
                     set_cooling(p.name, cooldown)
@@ -1022,7 +1022,7 @@ def parse_verdict(text: str) -> str:
 
 def read_tasks(path) -> list:
     raw = Path(path).read_text(encoding="utf-8")
-    if re.search(r"^---\s*$", raw, re.M):  # ko'p qatorli bloklar
+    if re.search(r"^---\s*$", raw, re.M):  # multiline blocks
         return [b.strip() for b in re.split(r"^---\s*$", raw, flags=re.M) if b.strip()]
     return [l.strip() for l in raw.splitlines() if l.strip() and not l.strip().startswith("#")]
 
@@ -1048,7 +1048,7 @@ def execute_task(idx, task, registry, cfg, review) -> dict:
     try:
         send, files = expand_file_refs(task["text"], cfg.get("max_file_kb", 200))
     except ContextError as e:
-        res["answer"] = "Fayl xatosi: %s" % e
+        res["answer"] = "File error:  %s" % e
         return res
     res["files"] = files
     messages = [{"role": "user", "content": send}]
@@ -1076,7 +1076,7 @@ def execute_task(idx, task, registry, cfg, review) -> dict:
 
 def review_answer(task_text, answer, worker_name, registry, cfg):
     names = [n for n in cfg["tiers"].get("review", []) if n in registry and registry[n].available()]
-    # Ishchining o'zi bo'lmagan modelni oldinga qo'yamiz (mustaqil nazar)
+    # Prefer a reviewer model different from the worker for an independent review
     names.sort(key=lambda n: n == worker_name)
     chain = [registry[n] for n in names]
     if not chain:
@@ -1105,7 +1105,7 @@ def run_tasks(lines, registry, cfg, jobs, review) -> list:
             who += "*"
         verdict = ""
         if r["review"]:
-            verdict = " | tekshiruv: " + r["review"]["verdict"]
+            verdict = " | review: " + r["review"]["verdict"]
         say("[%d/%d] %s %-10s %5.1fs  %s%s" % (i + 1, total, mark, who, r["secs"],
                                                task_preview(tasks[i]["text"]), verdict))
         return i, r
@@ -1139,7 +1139,7 @@ def build_report(results, meta) -> str:
         "",
     ]
     for r in results:
-        label = {"ok": "OK", "skipped": "O'TKAZILDI"}.get(r["status"], "XATO")
+        label = {"ok": "OK", "skipped": "SKIPPED"}.get(r["status"], "ERROR")
         lines += [
             "## Task %d [%s]" % (r["i"], label),
             "**Prompt:** %s" % r["task"],
@@ -1191,9 +1191,9 @@ def cmd_init(args, cfg, reg):
     runs_dir().mkdir(parents=True, exist_ok=True)
     if not config_path().exists():
         config_path().write_text(json.dumps(DEFAULT_CONFIG, ensure_ascii=False, indent=2), encoding="utf-8")
-        say(green("✓") + " config yaratildi: %s" % config_path())
+        say(green("✓") + " Created config: %s" % config_path())
     else:
-        say("• config bor: %s" % config_path())
+        say("• Config already exists: %s" % config_path())
     if not keys_path().exists():
         write_keys_file({})
         say(green("✓") + " created private key file: %s" % keys_path())
@@ -1230,7 +1230,7 @@ def cmd_keys(args, cfg, reg):
             elif keychain_get(env):
                 where = "Keychain"
             elif env in data:
-                where = "fayl"
+                where = "file"
             else:
                 where = None
             say("  %-11s %s  %s" % (n, green("configured (%s)" % where) if where else yellow("missing"), dim(env)))
@@ -1252,7 +1252,7 @@ def cmd_keys(args, cfg, reg):
                 return 0
             say(red("Could not save to Keychain."))
             return 1
-        val = getpass.getpass("%s kalitini kiriting (ko'rinmaydi): " % env).strip()
+        val = getpass.getpass("%s key (input hidden): " % env).strip()
         if not val:
             say(red("Empty input; nothing changed."))
             return 1
@@ -1359,11 +1359,11 @@ def cmd_usage(args, cfg, reg):
             else:
                 cost += c
             say("  %-11s %4d requests  %8d → %-8d %s" % (name, e["calls"], e["tin"], e["tout"],
-                                                      ("$%.4f" % c) if c is not None else dim("narx noma'lum")))
+                                                      ("$%.4f" % c) if c is not None else dim("price unknown")))
             tot_in += e["tin"]
             tot_out += e["tout"]
         extra = ("  ≈ $%.4f%s" % (cost, " + noma'lum" if unknown else "")) if prices else ""
-        say("  " + dim("jami %d → %d%s" % (tot_in, tot_out, extra)))
+        say("  " + dim("total %d → %d%s" % (tot_in, tot_out, extra)))
     dl = int(cfg.get("daily_token_limit") or 0)
     if dl:
         say("")
@@ -1610,7 +1610,7 @@ def cmd_run(args, cfg, reg):
         meta["secs"], tin, tout, cost_txt))
     if skipped:
         say(yellow("%d  tasks skipped because of the budget " % skipped)
-            + dim("(ishlayotganlar chegaradan biroz oshib ketishi mumkin)"))
+            + dim("(in-flight jobs may slightly exceed the limit)"))
     say("Report: %s  %s" % (bold(str(out)), dim("← upload this file to Claude or use --review")))
     return 0 if ok == len(results) else 1
 
@@ -1673,7 +1673,7 @@ def build_parser():
 
     r = sub.add_parser("run", help="run tasks from a file")
     r.add_argument("file", nargs="?", default="tasks.txt")
-    r.add_argument("--out", default="hisobot.md")
+    r.add_argument("--out", default="report.md")
     r.add_argument("--jobs", type=int)
     r.add_argument("--review", action="store_true", help="ask another AI to review each result")
     r.add_argument("--demo", action="store_true", help="offline demo mode")

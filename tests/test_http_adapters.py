@@ -1,4 +1,4 @@
-"""Haqiqiy HTTP adapterlarni mahalliy soxta server bilan sinash (internet va kalit kerak emas)."""
+"""Test HTTP adapters with a local fake server (no internet or API key required)."""
 import json
 import os
 import sys
@@ -88,7 +88,7 @@ class AdapterTests(unittest.TestCase):
                                {"role": "user", "content": "c"}])
         self.assertEqual(r.text, "gemini-javob")
         path, headers, body = SEEN[-1]
-        self.assertNotIn("gem-key-12345", path)  # kalit URL'da emas
+        self.assertNotIn("gem-key-12345", path)  # key is not in the URL
         self.assertEqual(headers["x-goog-api-key"], "gem-key-12345")
         self.assertEqual([c["role"] for c in body["contents"]], ["user", "model", "user"])
         self.assertIn("systemInstruction", body)
