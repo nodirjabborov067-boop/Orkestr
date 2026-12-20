@@ -108,9 +108,8 @@ DEFAULT_CONFIG = {
 }
 
 HARD_WORDS = (
-    "tahlil", "analiz", "debug", "arxitektur", "optimiz", "xavfsizlik", "refaktor",
-    "algoritm", "isbot", "strategiya", "architect", "security", "refactor", "prove",
-    "migrat", "code review", "murakkab", "complex",
+    "analysis", "analyze", "debug", "architect", "optimiz", "security", "refactor",
+    "algorithm", "prove", "strategy", "migrat", "code review", "complex",
 )
 
 WORKER_SYSTEM = (
