@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "orkestr"
 version = "0.2.1"
-description = "Ko'p AI'li terminal orkestratori (faqat Python stdlib)"
+description = "Multi-provider AI command-line orchestrator using only the Python standard library"
 license = {text = "No license specified"}
 readme = "README.md"
 requires-python = ">=3.8"

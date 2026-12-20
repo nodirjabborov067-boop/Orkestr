@@ -30,19 +30,19 @@ class OrkestrTests(unittest.TestCase):
         self.tmp.cleanup()
         os.environ.pop("ORKESTR_HOME", None)
 
-    # ---- yo'naltirish ----
+    # ---- routing ----
     def test_classify(self):
         self.assertEqual(o.classify("2+2 nechi?"), "easy")
-        self.assertEqual(o.classify("Bu kodni tahlil qil"), "hard")
+        self.assertEqual(o.classify("Review this architecture"), "hard")
         self.assertEqual(o.classify("x" * 300), "hard")
 
     def test_parse_task_prefixes(self):
         reg = {"gemini": object(), "groq": object()}
         t = o.parse_task("!gemini: murakkab narsa", reg)
         self.assertEqual((t["tier"], t["forced"], t["text"]), ("hard", "gemini", "murakkab narsa"))
-        t = o.parse_task("~oddiy savol", reg)
+        t = o.parse_task("~simple question", reg)
         self.assertEqual((t["tier"], t["forced"]), ("easy", None))
-        t = o.parse_task("Mac'da: nima qilish kerak", reg)  # 'Mac'da' provayder emas
+        t = o.parse_task("Mac: what should I do", reg)  # 'Mac' is not a provider
         self.assertIsNone(t["forced"])
 
     def test_chain_skips_providers_without_key(self):
@@ -68,7 +68,7 @@ class OrkestrTests(unittest.TestCase):
         )
         reg = o.build_registry(cfg)
         chain = o.chain_for({"tier": "easy", "forced": None}, reg, cfg)
-        reply, p, attempts, _ = o.call_chain(chain, "s", [{"role": "user", "content": "salom"}], 5, 60)
+        reply, p, attempts, _ = o.call_chain(chain, "s", [{"role": "user", "content": "hello"}], 5, 60)
         self.assertEqual(p.name, "good")
         self.assertEqual([a[0] for a in attempts], ["bad", "rl"])
         self.assertTrue(o.cooling("rl"))
@@ -90,14 +90,14 @@ class OrkestrTests(unittest.TestCase):
             {"easy": ["bad"], "hard": ["strong"], "review": ["strong"]},
         )
         reg = o.build_registry(cfg)
-        r = o.execute_task(1, {"text": "salom", "tier": "easy", "forced": None}, reg, cfg, False)
+        r = o.execute_task(1, {"text": "hello", "tier": "easy", "forced": None}, reg, cfg, False)
         self.assertEqual((r["status"], r["provider"]), ("ok", "strong"))
 
     # ---- full stream ----
     def test_run_tasks_parallel_and_review(self):
         cfg = make_cfg({"d": {"kind": "fake"}}, {"easy": ["d"], "hard": ["d"], "review": ["d"]})
         reg = o.build_registry(cfg)
-        lines = ["birinchi", "!ikkinchi qiyin", "d: uchinchi"]
+        lines = ["first", "!second difficult task", "d: third"]
         res = o.run_tasks(lines, reg, cfg, jobs=3, review=True)
         self.assertEqual([r["i"] for r in res], [1, 2, 3])
         self.assertTrue(all(r["status"] == "ok" for r in res))
@@ -106,7 +106,7 @@ class OrkestrTests(unittest.TestCase):
     def test_report_contains_sections(self):
         cfg = o.demo_config()
         reg = o.build_registry(cfg)
-        res = o.run_tasks(["salom dunyo"], reg, cfg, 1, True)
+        res = o.run_tasks(["hello world"], reg, cfg, 1, True)
         rep = o.build_report(res, {"when": "2026-12-20 22:00"})
         self.assertIn("# Orkestr Report", rep)
         self.assertIn("Reviewer instructions", rep)
@@ -117,8 +117,8 @@ class OrkestrTests(unittest.TestCase):
         p = Path(self.tmp.name) / "t.txt"
         p.write_text("# izoh\nbir\n\niki\n", encoding="utf-8")
         self.assertEqual(o.read_tasks(p), ["bir", "iki"])
-        p.write_text("ko'p\nqatorli\n---\nikkinchi blok\n", encoding="utf-8")
-        self.assertEqual(o.read_tasks(p), ["ko'p\nqatorli", "ikkinchi blok"])
+        p.write_text("multi\nline\n---\nsecond block\n", encoding="utf-8")
+        self.assertEqual(o.read_tasks(p), ["multi\nline", "second block"])
 
     def test_keys_file_roundtrip_and_permissions(self):
         o.write_keys_file({"GEMINI_API_KEY": "abc12345xyz"})
@@ -129,7 +129,7 @@ class OrkestrTests(unittest.TestCase):
 
     def test_redact_hides_keys(self):
         o._SECRETS.add("super-secret-key-999")
-        self.assertNotIn("super-secret-key-999", o.redact("xato: super-secret-key-999 noto'g'ri"))
+        self.assertNotIn("super-secret-key-999", o.redact("error: super-secret-key-999 is invalid"))
         o._SECRETS.add("short")
         self.assertNotIn("short", o.redact("xato: short"))
 
@@ -142,7 +142,7 @@ class OrkestrTests(unittest.TestCase):
         cwd = os.getcwd()
         os.chdir(self.tmp.name)
         try:
-            Path("tasks.txt").write_text("birinchi\n!ikkinchi\n", encoding="utf-8")
+            Path("tasks.txt").write_text("first\n!second\n", encoding="utf-8")
             rc = o.main(["run", "tasks.txt", "--demo", "--review"])
             self.assertEqual(rc, 0)
             self.assertTrue(Path("report.md").exists())

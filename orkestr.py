@@ -6,12 +6,12 @@ orkestr — multi-provider AI command-line orchestrator (Python 3.8+, no extra p
 Idea: route simple tasks to affordable providers, complex tasks to stronger models, and
 optionally have another AI review the results. Everything runs from the terminal.
 
-Tezkor boshlash:
+Quick start:
     orkestr init                  # create configuration files
     orkestr keys set gemini       # securely enter a key
     orkestr providers             # show provider readiness
-    orkestr ping                  # hammasini sinab ko'rish
-    orkestr ask "Salom"           # ask one question
+    orkestr ping                  # test provider connectivity
+    orkestr ask "Hello"           # ask one question
     orkestr chat                  # interactive chat
     orkestr run tasks.txt         # multiple tasks -> report.md
     orkestr run tasks.txt --demo  # offline demo without keys
@@ -41,7 +41,7 @@ from pathlib import Path
 VERSION = "0.2.1"
 
 # --------------------------------------------------------------------------- #
-# Sozlamalar
+# Configuration
 # --------------------------------------------------------------------------- #
 
 DEFAULT_CONFIG = {
@@ -93,7 +93,7 @@ DEFAULT_CONFIG = {
         "hard": ["anthropic", "openai", "gemini", "deepseek", "openrouter"],
         "review": ["anthropic", "openai", "gemini", "deepseek"],
     },
-    "jobs": 3,         # bir vaqtda nech tasks
+    "jobs": 3,         # number of concurrent tasks
     "timeout": 120,    # seconds per request
     "cooldown": 60,    # cooldown after HTTP 429, in seconds
     "retries": 2,      # retries for temporary errors (5xx, network)
@@ -101,7 +101,7 @@ DEFAULT_CONFIG = {
     "daily_token_limit": 0,  # total daily token limit (0 = unlimited)
     "max_file_kb": 200,      # maximum @file / --file size (KB)
     "smart_classify": False,  # classify short tasks with a lower-cost AI
-    "cache": False,          # same requestsga javobni diskda saqlash
+    "cache": False,          # store responses to identical requests on disk
     # Prices (USD / 1M tokens): {"gemini": [input, output]}. Empty means no cost estimate.
     # Verify prices on provider websites; they change frequently.
     "prices": {},
@@ -143,7 +143,7 @@ def runs_dir() -> Path:
 
 
 # --------------------------------------------------------------------------- #
-# Chiroyli chiqish
+# Terminal output helpers
 # --------------------------------------------------------------------------- #
 
 def _c(text: str, code: str) -> str:
@@ -296,7 +296,7 @@ def demo_config() -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Provayderlar
+# Providers
 # --------------------------------------------------------------------------- #
 
 class ProviderError(Exception):
@@ -521,7 +521,7 @@ class Provider:
             return Reply("VERDICT: OK\nDemo review: no issues found.", 10, 8)
         return Reply("[%s] %s" % (self.name, last[:160].replace("\n", " ")), len(last) // 4, 12)
 
-    # -- Oqim (streaming): matn bo'laklarini beradi, `out` ga yig'adi --
+    # -- Streaming: yields text chunks and collects them in `out` --
     def stream(self, system, messages, timeout, out):
         if self.kind == "openai":
             return self._openai_stream(system, messages, timeout, out)
@@ -641,7 +641,7 @@ def build_registry(cfg) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Yo'naltirish (router), zaxira (fallback), limitdan dam olish (cooldown)
+# Routing, fallback, and cooldown
 # --------------------------------------------------------------------------- #
 
 _cool = {}
@@ -720,7 +720,7 @@ def price_cost(prices, name, tin, tout):
 
 
 def over_budget(cfg):
-    """Chegaradan oshgan bo'lsa sababini (matn), aks holda None qaytaradi."""
+    """Return a reason if a limit is exceeded, or None otherwise."""
     with _budget_lock:
         lim, used = _budget["limit"], _budget["used"]
     if lim and used >= lim:
@@ -812,7 +812,7 @@ def attach_files(text, paths, max_kb=200):
 
 
 # --------------------------------------------------------------------------- #
-# Natija keshi (same requestsga qayta pul sarflamaslik)
+# Response cache (avoid paying twice for identical requests)
 # --------------------------------------------------------------------------- #
 
 def cache_dir() -> Path:
@@ -880,7 +880,7 @@ PLAN_SYSTEM = (
 
 
 def smart_classify(text, registry, cfg):
-    """Arzon modeldan so'rab 'easy'/'hard' oladi. Muvaffaqiyatsiz bo'lsa None."""
+    """Ask a lower-cost model to classify the task as easy or hard."""
     names = [n for n in cfg["tiers"].get("easy", []) if n in registry and registry[n].available()]
     if not names:
         return None
@@ -915,7 +915,7 @@ def classify(text: str) -> str:
 
 
 def parse_task(line: str, registry: dict) -> dict:
-    """Sintaksis: '!' = qiyin, '~' = oson, 'gemini: ...' = force this provider."""
+    """Syntax: '!' = hard, '~' = easy, 'gemini: ...' = force this provider."""
     text = line.strip()
     tier = None
     forced = None
@@ -1017,7 +1017,7 @@ def parse_verdict(text: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# Vazifalarni bajarish
+# Task execution
 # --------------------------------------------------------------------------- #
 
 def read_tasks(path) -> list:
@@ -1122,7 +1122,7 @@ def task_preview(text, n=60):
 
 
 # --------------------------------------------------------------------------- #
-# Hisobot
+# Reports
 # --------------------------------------------------------------------------- #
 
 def build_report(results, meta) -> str:
@@ -1173,7 +1173,7 @@ def save_run(results, meta) -> Path:
 
 
 # --------------------------------------------------------------------------- #
-# Buyruqlar
+# Commands
 # --------------------------------------------------------------------------- #
 
 TASKS_TEMPLATE = """\
@@ -1384,7 +1384,7 @@ def cmd_cache(args, cfg, reg):
 
 
 def converse(chain, system, messages, cfg, stream=False):
-    """Qaytaradi: (reply, provider, secs, matn_ekranga_chiqarildimi)."""
+    """Return (reply, provider, seconds, whether text was streamed to the screen)."""
     retries, delay = cfg.get("retries", 0), cfg.get("retry_delay", 0)
     if not stream:
         reply, p, _, secs = call_chain(chain, system, messages, cfg["timeout"], cfg["cooldown"], retries, delay)
@@ -1497,7 +1497,7 @@ def cmd_chat(args, cfg, reg):
             say(yellow("Stopped: " + why))
             continue
         history.append({"role": "user", "content": line})
-        history = history[-20:]  # token tejash
+        history = history[-20:]  # limit token usage
         chain = chain_for({"text": line, "tier": tier, "forced": forced}, reg, cfg)
         if not chain:
             say(yellow("No provider is ready."))
@@ -1546,7 +1546,7 @@ def cmd_plan(args, cfg, reg):
     if not tasks:
         say(red("The model did not return a usable plan. Clarify the goal and try again."))
         return 1
-    header = "# Reja: %s\n# Tuzdi: %s (%s). Tahrirlang, so'ng: orkestr run %s\n" % (
+    header = "# Plan: %s\n# Created by: %s (%s). Edit, then run: orkestr run %s\n" % (
         " ".join(goal.split())[:150], p.name, p.model, out)
     out.write_text(header + "\n".join(tasks) + "\n", encoding="utf-8")
     say(bold("%d  tasks" % len(tasks)) + dim("  (%s, %.1fs) → %s" % (p.name, secs, out)))
@@ -1606,7 +1606,7 @@ def cmd_run(args, cfg, reg):
         cost_txt = ", ≈ $%.4f" % cost
     say("")
     say("%s %d/%d succeeded, %.1fs, tokens %d → %d%s" % (
-        green("Tayyor:") if ok == len(results) else yellow("Tayyor:"), ok, len(results),
+        green("Done:") if ok == len(results) else yellow("Done:"), ok, len(results),
         meta["secs"], tin, tout, cost_txt))
     if skipped:
         say(yellow("%d  tasks skipped because of the budget " % skipped)
@@ -1636,7 +1636,7 @@ def cmd_runs(args, cfg, reg):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="orkestr", description="Ko'p AI'li terminal orkestratori")
+    ap = argparse.ArgumentParser(prog="orkestr", description="Multi-provider AI command-line orchestrator")
     ap.add_argument("--version", action="version", version="orkestr " + VERSION)
     sub = ap.add_subparsers(dest="cmd")
 

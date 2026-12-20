@@ -36,7 +36,7 @@ class Handler(BaseHTTPRequestHandler):
             payload = {"content": [{"type": "text", "text": "claude-javob"}],
                        "usage": {"input_tokens": 9, "output_tokens": 2}}
         else:
-            code, payload = 404, {"error": "yo'q"}
+            code, payload = 404, {"error": "missing"}
         data = json.dumps(payload).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -75,7 +75,7 @@ class AdapterTests(unittest.TestCase):
     def test_openai_kind(self):
         os.environ["T_OPENAI"] = "good-key-12345"
         p = o.Provider("x", {"kind": "openai", "base_url": self.base + "/v1", "key_env": "T_OPENAI", "model": "m"})
-        r = p.complete("sys", [{"role": "user", "content": "salom"}])
+        r = p.complete("sys", [{"role": "user", "content": "hello"}])
         self.assertEqual((r.text, r.tin, r.tout), ("openai-javob", 5, 3))
         path, headers, body = SEEN[-1]
         self.assertEqual(headers["authorization"], "Bearer good-key-12345")
@@ -96,7 +96,7 @@ class AdapterTests(unittest.TestCase):
     def test_anthropic_kind(self):
         os.environ["T_ANTH"] = "ant-key-12345"
         p = o.Provider("a", {"kind": "anthropic", "base_url": self.base + "/v1", "key_env": "T_ANTH", "model": "cm"})
-        r = p.complete("sys", [{"role": "user", "content": "salom"}])
+        r = p.complete("sys", [{"role": "user", "content": "hello"}])
         self.assertEqual((r.text, r.tin, r.tout), ("claude-javob", 9, 2))
         _, headers, body = SEEN[-1]
         self.assertEqual(headers["x-api-key"], "ant-key-12345")

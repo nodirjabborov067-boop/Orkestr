@@ -64,7 +64,7 @@ class H(BaseHTTPRequestHandler):
                   'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"ude"}}\n\n',
                   'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":5}}\n\n']
             return self._send(200, "".join(ev).encode(), "text/event-stream")
-        self._send(404, {"error": "yo'q"})
+        self._send(404, {"error": "missing"})
 
 
 def fake_cfg(providers, tiers):
@@ -94,11 +94,11 @@ class Base(unittest.TestCase):
 class FileContextTests(Base):
     def test_inline_reference_expands_and_keeps_handles(self):
         f = Path(self.work.name) / "main.py"
-        f.write_text("print('salom')\n", encoding="utf-8")
+        f.write_text("print('hello')\n", encoding="utf-8")
         text, files = o.expand_file_refs("Tushuntir @%s, rahmat @ali" % f)
         self.assertEqual(files, ["main.py"])
         self.assertIn("=== FILE: main.py ===", text)
-        self.assertIn("print('salom')", text)
+        self.assertIn("print('hello')", text)
         self.assertIn("@ali", text)  # not a file reference; unchanged
         same, none = o.expand_file_refs("yozing: ali@example.com")
         self.assertEqual((same, none), ("yozing: ali@example.com", []))
@@ -147,7 +147,7 @@ class BudgetTests(Base):
         cfg = self._cfg()
         reg = o.build_registry(cfg)
         o.set_run_budget(10)
-        rs = o.run_tasks(["~birinchi savol uzunroq matn bilan", "~ikkinchi", "~uchinchi"], reg, cfg, 1, False)
+        rs = o.run_tasks(["~first question with a little more detail", "~second", "~third"], reg, cfg, 1, False)
         self.assertEqual([r["status"] for r in rs], ["ok", "skipped", "skipped"])
         self.assertIn("budget", rs[1]["answer"])
 
@@ -187,8 +187,8 @@ class CacheRetryTests(Base):
         cfg = fake_cfg({"d": {"kind": "fake", "behavior": "echo"}}, {"easy": ["d"], "hard": ["d"], "review": ["d"]})
         cfg["cache"] = True
         reg = o.build_registry(cfg)
-        r1 = o.execute_task(1, o.parse_task("~bir xil savol", reg), reg, cfg, False)
-        r2 = o.execute_task(2, o.parse_task("~bir xil savol", reg), reg, cfg, False)
+        r1 = o.execute_task(1, o.parse_task("~same question", reg), reg, cfg, False)
+        r2 = o.execute_task(2, o.parse_task("~same question", reg), reg, cfg, False)
         self.assertEqual(reg["d"].calls, 1)
         self.assertTrue(r2["cached"])
         self.assertEqual(r1["answer"], r2["answer"])
@@ -215,17 +215,17 @@ class CacheRetryTests(Base):
 
 class PlanSmartTests(Base):
     def test_parse_plan_cleans_numbering_and_fences(self):
-        txt = "```\n1. !Arxitekturani tahlil qil\n- ~Ro'yxat tuz\n2) Oddiy vazifa\n\n---\n# sarlavha\n```"
-        self.assertEqual(o.parse_plan(txt, 8), ["!Arxitekturani tahlil qil", "~Ro'yxat tuz", "Oddiy vazifa"])
+        txt = "```\n1. !Analyze the architecture\n- ~Make a list\n2) Simple task\n\n---\n# heading\n```"
+        self.assertEqual(o.parse_plan(txt, 8), ["!Analyze the architecture", "~Make a list", "Simple task"])
         self.assertEqual(len(o.parse_plan("a\nb\nc", 2)), 2)
 
     def test_plan_command_writes_tasks_and_refuses_overwrite(self):
         os.chdir(self.work.name)
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc = o.main(["plan", "sayt", "yasash", "--demo", "--out", "t.txt"])
+            rc = o.main(["plan", "build", "a", "website", "--demo", "--out", "t.txt"])
         self.assertEqual(rc, 0)
-        self.assertTrue(Path("t.txt").read_text(encoding="utf-8").startswith("# Reja: sayt yasash"))
+        self.assertTrue(Path("t.txt").read_text(encoding="utf-8").startswith("# Plan: build a website"))
         self.assertEqual(len(o.read_tasks("t.txt")), 1)
         with redirect_stdout(io.StringIO()):
             self.assertEqual(o.main(["plan", "x", "--demo", "--out", "t.txt"]), 2)
@@ -236,9 +236,9 @@ class PlanSmartTests(Base):
                        {"easy": ["cheap"], "hard": ["strong"], "review": ["strong"]})
         cfg["smart_classify"] = True
         reg = o.build_registry(cfg)
-        res = o.execute_task(1, o.parse_task("qisqa savol", reg), reg, cfg, False)
+        res = o.execute_task(1, o.parse_task("short question", reg), reg, cfg, False)
         self.assertEqual((res["tier"], res["provider"]), ("hard", "strong"))
-        res = o.execute_task(2, o.parse_task("~qisqa savol", reg), reg, cfg, False)  # aniq belgi: tegilmaydi
+        res = o.execute_task(2, o.parse_task("~short question", reg), reg, cfg, False)  # explicit marker: do not change it
         self.assertEqual(res["tier"], "easy")
 
 
@@ -278,7 +278,7 @@ class HttpTests(Base):
                        {"easy": ["bad", "ok"], "hard": [], "review": []})
         reg = o.build_registry(cfg)
         got = []
-        reply, p, attempts, _ = o.stream_chain([reg["bad"], reg["ok"]], "s", [{"role": "user", "content": "salom"}],
+        reply, p, attempts, _ = o.stream_chain([reg["bad"], reg["ok"]], "s", [{"role": "user", "content": "hello"}],
                                                5, 60, 0, 0, got.append)
         self.assertEqual(p.name, "ok")
         self.assertEqual("".join(got).strip(), reply.text)
@@ -287,12 +287,12 @@ class HttpTests(Base):
     def test_ask_stream_prints_once(self):
         cfg = fake_cfg({"d": {"kind": "fake", "behavior": "echo"}}, {"easy": ["d"], "hard": ["d"], "review": ["d"]})
         reg = o.build_registry(cfg)
-        args = o.build_parser().parse_args(["ask", "salom", "--stream"])
+        args = o.build_parser().parse_args(["ask", "hello", "--stream"])
         buf = io.StringIO()
         with redirect_stdout(buf):
             rc = o.cmd_ask(args, cfg, reg)
         self.assertEqual(rc, 0)
-        self.assertEqual(buf.getvalue().count("[d] salom"), 1)
+        self.assertEqual(buf.getvalue().count("[d] hello"), 1)
 
     def test_transient_http_error_retried_over_real_http(self):
         STATE["flaky_left"] = 2
@@ -304,7 +304,7 @@ class HttpTests(Base):
         p = o.Provider("a", {"kind": "openai", "base_url": self.base + "/v1", "model": "m"})
         self.assertEqual(p.list_models(5), ["alfa", "zeta"])
         g = o.Provider("g", {"kind": "gemini", "base_url": self.base + "/v1beta", "model": "m"})
-        self.assertEqual(g.list_models(5), ["g-flash"])  # embedContent modeli chiqarilmaydi
+        self.assertEqual(g.list_models(5), ["g-flash"])  # embedContent models are excluded
 
     def test_explain_error_hints(self):
         self.assertIn("models", o.explain_error(o.ProviderError("x", status=404)))
